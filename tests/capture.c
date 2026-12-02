@@ -282,6 +282,24 @@ static void core_tests(void)
     got = count_pass(bar);
     printf("capture: two phrases, three bars apart: %d notes a pass of one bar\n", got);
     CHECK(got == 3, "only the last phrase");
+
+    /* the test binding: REC held, then PLAY. Neither does what it does alone */
+    clear_all();
+    t0 = now() + 50;
+    play(t0, bar, 4, 2);
+    until(now() + 200);
+    h1_button(H1_BTN_REC, 1);
+    until(now() + 80);
+    h1_button(H1_BTN_PLAY, 1);
+    until(now() + 60);
+    h1_button(H1_BTN_PLAY, 0);
+    until(now() + 60);
+    h1_button(H1_BTN_REC, 0);
+    until(now() + 150);
+    CHECK(!strcmp(h1_toast_now(), "CAPTURED"), "REC held, then PLAY: captured");
+    got = count_pass(bar);
+    CHECK(got == 4, "the phrase loops");
+    CHECK(!eng_loop_taking(), "and REC did not arm or record a take");
     printf("capture: the core, %d checks in all\n", checks);
 }
 

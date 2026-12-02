@@ -743,6 +743,13 @@ SMALL void h1_button(int btn, int down)
             return;
         }
     }
+    /* REC held, then PLAY: Capture (fm1-lab #1), a test binding until its button is chosen. Neither then does
+     * what it does alone: REC does not arm on the way up, PLAY does not start or stop. */
+    if (btn == H1_BTN_PLAY && (btn_held & (1u << H1_BTN_REC)) && !btn_fired[H1_BTN_REC]) {
+        h1_capture();
+        btn_fired[H1_BTN_REC] = btn_fired[H1_BTN_PLAY] = 3;
+        return;
+    }
     switch (btn) {
     case H1_BTN_FX: open_page(PG_FX); break;
     case H1_BTN_SEL: open_page(PG_KEYS); break;
