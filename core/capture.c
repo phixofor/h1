@@ -57,6 +57,7 @@ int cap_take(const Cap *c, uint32_t from, uint32_t now, int pos_now, int need_po
              void (*emit)(const CapEv *e, void *ctx), void *ctx)
 {
     uint32_t open[4] = {0, 0, 0, 0}, i;
+    uint8_t part[128];                           /* each open note's part: its note-off at now carries it */
     int n, notes = 0;
     CapEv off;
     for (i = first(c); i < c->n; i++) {
@@ -71,6 +72,7 @@ int cap_take(const Cap *c, uint32_t from, uint32_t now, int pos_now, int need_po
             }
             notes++;
             SET(open, e->note);
+            part[e->note] = e->part;
             emit(e, ctx);
         } else if (HELD(open, e->note)) {
             UNSET(open, e->note);
@@ -83,7 +85,7 @@ int cap_take(const Cap *c, uint32_t from, uint32_t now, int pos_now, int need_po
             off.pos = (uint16_t)(pos_now >= 0 && pos_now < (int)CAP_NOPOS ? pos_now : (int)CAP_NOPOS);
             off.note = (uint8_t)n;
             off.on = off.vel = 0;
-            off.part = 0;
+            off.part = part[n];
             off.rsv[0] = off.rsv[1] = 0;
             emit(&off, ctx);
         }
