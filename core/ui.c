@@ -119,7 +119,7 @@ static f32 knob_touch[4] = {9.0f, 9.0f, 9.0f, 9.0f};
 static int active_col = 0;
 static f32 col_v[4], col_vv[4];                  /* the gauges, eased */
 static char toast_s[24];
-static uint32_t loop_full_was;
+static uint32_t loop_full_was, capture_was;
 static f32 toast_t = 9.0f;
 static f32 vol_t = 9.0f;                         /* seconds since MASTER last moved */
 static int vol_seen = -1;
@@ -742,6 +742,13 @@ SMALL void h1_button(int btn, int down)
             btn_fired[btn] = btn_fired[other] = 3;
             return;
         }
+    }
+    /* REC held, then PLAY: Capture (fm1-lab #1), a test binding until its button is chosen. Neither then does
+     * what it does alone: REC does not arm on the way up, PLAY does not start or stop. */
+    if (btn == H1_BTN_PLAY && (btn_held & (1u << H1_BTN_REC)) && !btn_fired[H1_BTN_REC]) {
+        h1_capture();
+        btn_fired[H1_BTN_REC] = btn_fired[H1_BTN_PLAY] = 3;
+        return;
     }
     switch (btn) {
     case H1_BTN_FX: open_page(PG_FX); break;
@@ -1467,6 +1474,16 @@ void ui_frame(uint32_t now_ms)
     if (eng_loop_full() != loop_full_was) {          /* the loop has no room for another note: say so, every */
         loop_full_was = eng_loop_full();             /* time one is turned away, rather than lose it quietly */
         toast("LOOP FULL", 0, 0, 0, -1);
+    }
+    {
+        int res;
+        uint32_t g = eng_capture(&res);
+        if (g != capture_was) {                  /* (LOOP FULL says itself, above) */
+            static const char *const said[6] = {"", "CAPTURED", "NOTHING PLAYED", "", "CAPTURE: NOT NOW", "PLAY THE LOOP"};
+            capture_was = g;
+            if (res >= 1 && res <= 5 && said[res][0])
+                toast(said[res], 0, 0, 0, -1);
+        }
     }
     for (i = 0; i < 4; i++) {
         if (vis.fresh) {

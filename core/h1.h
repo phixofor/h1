@@ -112,6 +112,11 @@ void h1_loop_saved(void);
 const void *h1_song(uint32_t *size);
 uint32_t h1_loop_gen(void);                     /* moves whenever what is recorded changes */
 int h1_loop_room(void);                          /* notes that still fit in the loop (0: full) */
+/* Capture (fm1-lab #1): what was played without REC becomes a take afterwards. With nothing recorded, the last
+ * phrase (after two bars of silence) becomes the loop and plays; with the loop playing, what was played along
+ * over its last pass goes in where it was heard, as a layer of its own. The screen says how it went. No button
+ * yet: a port or a test calls this. */
+void h1_capture(void);
 
 /* USB host: OCT- and OCT+ held together for a second turn the USB port into a host for a USB-MIDI keyboard,
  * and again back to the computer. The core keeps the choice (not saved: every start is a device) and calls

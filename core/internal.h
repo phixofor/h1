@@ -292,7 +292,8 @@ enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_PANIC, EV_INST, EV_UNLATCH, EV_REC, EV_PL
        EV_SEQ_MODE,              /* loop <-> step: stop whichever was running */
        EV_CUE,                   /* a: one of the cues below */
        EV_SUSTAIN,               /* MIDI's sustain pedal: a = 1 down, 0 up */
-       EV_CLEAR_LAY };           /* a = 1..NLAYER: what that layer holds, and the layer */
+       EV_CLEAR_LAY,             /* a = 1..NLAYER: what that layer holds, and the layer */
+       EV_CAPTURE };             /* what was played without REC: a loop of its own, or a layer of the loop playing */
 enum { LOOP_EMPTY, LOOP_IDLE, LOOP_ARMED, LOOP_REC, LOOP_PLAY, LOOP_DUB };
 enum { SEQ_LOOP, SEQ_STEP };
 enum { CLICK_REC, CLICK_ON, CLICK_OFF };       /* the metronome: while recording, always, never */
@@ -347,6 +348,8 @@ int eng_layer_count(void);                       /* main loop: layers the record
 int eng_layer_rec(void);                         /* main loop: the layer a take is going into, 0: none */
 int eng_loop_used(void);                         /* main loop: the loop's events (a note is two), of NLEV */
 uint32_t eng_loop_full(void);                    /* main loop: moves each time a full loop turns a note away */
+uint32_t eng_capture(int *res);                  /* main loop: moves with each capture done; res: 1 taken, 2 nothing
+                                                  * played, 3 no room, 4 not now (step mode, a take armed or going), 5 the loop is stopped */
 void eng_render(int32_t *lr, uint32_t n);
 void eng_stems(int16_t *(*get)(uint32_t off, uint32_t *run), uint32_t stride);
 void eng_snapshot(Vis *vis);                     /* main loop: copy what the picture needs */

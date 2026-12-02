@@ -52,6 +52,10 @@ build/h1drone | tail -1
 "${CC:-cc}" -std=c99 -O2 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/looper.c -o build/h1looper -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1looper
+# Capture (fm1-lab #1): what is played without REC, taken afterwards: a loop of its own, or a layer of the loop playing
+"${CC:-cc}" -std=c99 -O2 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/capture.c -o build/h1capture -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1capture
 # ECHO the same after 25 minutes on as at start (issue #31: it went grainy the longer the unit was on)
 "${CC:-cc}" -std=c99 -O2 -ffp-contract=off -w core/*.c tests/echo.c -o build/h1echo -lm
 build/h1echo
