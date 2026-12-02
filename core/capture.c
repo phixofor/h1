@@ -1,7 +1,9 @@
-/* Capture: the ring of what was played, and the notes taken back out of it (capture.h). MIT, as h1. */
+/* Capture: the ring of what was played, and the notes taken back out of it (capture.h). From fm1-lab
+ * modules/capture (MIT, see its README). */
 #include "capture.h"
 
-void cap_clear(Cap *c) { c->n = 0; }
+void cap_clear(Cap *c) { c->n = c->taken = 0; }
+void cap_consume(Cap *c) { c->taken = c->n; }
 
 void cap_put(Cap *c, uint32_t t, int note, int on, int vel, int part, int pos)
 {
@@ -16,20 +18,22 @@ void cap_put(Cap *c, uint32_t t, int note, int on, int vel, int part, int pos)
     c->n++;
 }
 
-static uint32_t first(const Cap *c) { return c->n > CAP_N ? c->n - CAP_N : 0u; }
+static uint32_t first(const Cap *c)             /* the oldest event kept and not taken */
+{
+    uint32_t i = c->n > CAP_N ? c->n - CAP_N : 0u;
+    return i > c->taken ? i : c->taken;
+}
 
 #define HELD(b, n) ((b)[(n) >> 5] >> ((n) & 31) & 1u)
 #define SET(b, n) ((b)[(n) >> 5] |= 1u << ((n) & 31))
 #define UNSET(b, n) ((b)[(n) >> 5] &= ~(1u << ((n) & 31)))
 
-int cap_phrase(const Cap *c, uint32_t gap, uint32_t after, uint32_t *from)
+int cap_phrase(const Cap *c, uint32_t gap, uint32_t *from)
 {
     uint32_t held[4] = {0, 0, 0, 0}, i, quiet = 0;
     int nheld = 0, found = 0, ever = 0;
     for (i = first(c); i < c->n; i++) {
         const CapEv *e = &c->ev[i % CAP_N];
-        if (e->t < after)
-            continue;
         if (e->on) {
             if (!nheld && (!ever || e->t - quiet >= gap)) {
                 *from = e->t;
@@ -84,4 +88,12 @@ int cap_take(const Cap *c, uint32_t from, uint32_t now, int pos_now, int need_po
             emit(&off, ctx);
         }
     return notes;
+}
+
+uint32_t cap_loop_len(uint32_t span, uint32_t bar, uint32_t max_bars)
+{
+    uint32_t bars = 1;
+    while (bars < max_bars && bars * bar < span)
+        bars <<= 1;
+    return (bars < max_bars ? bars : max_bars) * bar;
 }

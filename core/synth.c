@@ -1050,7 +1050,7 @@ static void loop_stop(void)
  * what was played along over the last pass and adds it where it was heard: a layer of its own with LAYERS. Its
  * clock is the tempo's ticks, running whether anything plays or not. Notes taken once are not taken again. */
 static Cap cap;
-static uint32_t cap_ticks, cap_after;
+static uint32_t cap_ticks;
 static f32 cap_frac;
 static volatile uint32_t cap_gen;                /* moves with each capture asked for; cap_res says how it went */
 static volatile int cap_res;
@@ -1106,21 +1106,19 @@ enum { CAP_OK = 1, CAP_NOTHING, CAP_FULL, CAP_NOT_NOW, CAP_STOPPED };
 static APART int capture(void)
 {
     static CapCtx c;
-    uint32_t now = cap_ticks, from, bt = (uint32_t)seq_bar_ticks(), bars;
+    uint32_t now = cap_ticks, from, bt = (uint32_t)seq_bar_ticks();
     int fresh = loop_state == LOOP_EMPTY;
     if (st.seq[0] == SEQ_STEP || (!fresh && loop_state != LOOP_PLAY && loop_state != LOOP_IDLE))
         return CAP_NOT_NOW;
     if (loop_state == LOOP_IDLE)                 /* (a loop there but stopped: where would it go?) */
         return CAP_STOPPED;
     if (fresh) {
-        if (!cap_phrase(&cap, 2u * bt, cap_after, &from))
+        if (!cap_phrase(&cap, 2u * bt, &from))
             return CAP_NOTHING;
         if (now - from > 128u * bt)              /* (longer than a loop can be: its last 128 bars) */
             from = now - 128u * bt;
     } else
         from = now > (uint32_t)loop_len ? now - (uint32_t)loop_len : 0u;
-    if (from < cap_after)
-        from = cap_after;
     c.mode = 0;
     c.count = 0;
     cap_take(&cap, from, now, (int)loop_pos, !fresh, cap_emit, &c);
@@ -1131,11 +1129,9 @@ static APART int capture(void)
         return CAP_FULL;
     }
     if (fresh) {
-        for (bars = 1; bars < 128u && bars * bt < c.tn - c.t0; bars <<= 1)
-            ;
         nlev = 0;
         rec_forget();
-        c.len = bars * bt;
+        c.len = cap_loop_len(c.tn - c.t0, bt, 128u);
         c.at_pos = 0;
     } else {
         c.len = (uint32_t)loop_len;
@@ -1144,7 +1140,7 @@ static APART int capture(void)
     c.mode = 1;
     cap_take(&cap, from, now, (int)loop_pos, !fresh, cap_emit, &c);
     layers_close();                              /* (each layer keeps its instrument's settings as they are now) */
-    cap_after = now + 1u;
+    cap_consume(&cap);                           /* (taken once, never again) */
     if (fresh) {
         loop_len = (f32)c.len;
         loop_pos = 0.0f;

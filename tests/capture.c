@@ -54,7 +54,7 @@ static void ring_tests(void)
     int i, notes;
 
     cap_clear(&c);
-    CHECK(!cap_phrase(&c, 100, 0, &from), "an empty ring has no phrase");
+    CHECK(!cap_phrase(&c, 100, &from), "an empty ring has no phrase");
 
     /* two phrases: notes at 0..300, silence, notes from 1000 */
     for (i = 0; i < 4; i++) {
@@ -65,9 +65,8 @@ static void ring_tests(void)
         cap_put(&c, (uint32_t)(1000 + i * 100), 70 + i, 1, 90, 2, -1);
         cap_put(&c, (uint32_t)(1000 + i * 100 + 50), 70 + i, 0, 0, 2, -1);
     }
-    CHECK(cap_phrase(&c, 400, 0, &from) && from == 1000, "the last phrase starts after the silence");
-    CHECK(cap_phrase(&c, 2000, 0, &from) && from == 0, "a silence shorter than the gap: one phrase from the start");
-    CHECK(cap_phrase(&c, 400, 1100, &from) && from == 1100, "nothing before 'after' is a phrase");
+    CHECK(cap_phrase(&c, 400, &from) && from == 1000, "the last phrase starts after the silence");
+    CHECK(cap_phrase(&c, 2000, &from) && from == 0, "a silence shorter than the gap: one phrase from the start");
 
     tally_reset();
     notes = cap_take(&c, 1000, 2000, -1, 0, tally, 0);
