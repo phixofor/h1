@@ -4,6 +4,7 @@
  * small lock-free queue (eng_post) and reads back plain floats for the picture. */
 #include "internal.h"
 #include "dsp.h"
+#include "capture.h"
 
 void fx_init(f32 sr);
 void fx_block(f32 *l, f32 *r, const InstParams *ip, f32 bpm);
@@ -643,9 +644,9 @@ static void layers_tidy(void)
 
 /* the layer what is played now goes into: the open one of the part in hand, or a new one. 0 when there is no
  * room (then the notes follow their part as it is, as they did before layers had settings) */
-static int layer_take(void)
+static int layer_take_part(int part)
 {
-    int part = live_part(), i;
+    int i;
     for (i = 0; i < NLAYER; i++)
         if (st.layer[i].part == part && st.layer[i].open)
             return i + 1;
@@ -664,6 +665,7 @@ static int layer_take(void)
     layer_snap(&st.layer[i]);
     return i + 1;
 }
+static int layer_take(void) { return layer_take_part(live_part()); }
 
 /* a recorded note's layer, if it is still the layer of that part */
 static int layer_of(int lay, int part)
@@ -1022,10 +1024,15 @@ static void take_close(void)                     /* a short take, its length up:
 /* With LAYERS a take is played back note for note, past the arpeggiator, so what goes into it is what
  * the arpeggiator played, not the keys that were held. */
 static int arp_recorded(void) { return layers() && st.ip[cur_i].arp[0] != 0; }
+static void cap_live(int note, int on, int vel);
 static void arp_take(int note, int on, int vel)
 {
-    if (arp_recorded() && st.seq[0] != SEQ_STEP && (loop_state == LOOP_REC || loop_state == LOOP_DUB))
+    if (!arp_recorded() || st.seq[0] == SEQ_STEP)
+        return;
+    if (loop_state == LOOP_REC || loop_state == LOOP_DUB)
         loop_record(note, on, vel);
+    else
+        cap_live(note, on, vel);
 }
 
 static void loop_stop(void)
@@ -1035,6 +1042,135 @@ static void loop_stop(void)
     loop_state = nlev ? LOOP_IDLE : LOOP_EMPTY;
     loop_pos = 0.0f;
     layers_close();
+}
+
+/* ---- Capture (core/capture.c): what is played without REC is kept, and taken afterwards --------------------
+ * With nothing recorded, a capture makes the last phrase (what came after the last two bars of silence) a loop
+ * of its own, as many bars as it needs (1, 2, 4 ... 128), and plays it at once. With a loop playing, it takes
+ * what was played along over the last pass and adds it where it was heard: a layer of its own with LAYERS. Its
+ * clock is the tempo's ticks, running whether anything plays or not. Notes taken once are not taken again. */
+static Cap cap;
+static uint32_t cap_ticks, cap_after;
+static f32 cap_frac;
+static volatile uint32_t cap_gen;                /* moves with each capture asked for; cap_res says how it went */
+static volatile int cap_res;
+
+static void cap_live(int note, int on, int vel)
+{
+    if (st.seq[0] == SEQ_STEP || loop_state == LOOP_REC || loop_state == LOOP_DUB)
+        return;
+    cap_put(&cap, cap_ticks, note, on, vel, live_part(),
+            loop_state == LOOP_PLAY ? (int)loop_pos : -1);
+}
+
+typedef struct CapCtx {
+    int count, mode;                             /* mode 0: count, 1: into the loop */
+    uint32_t t0, tn;                             /* the first note-on's time, the last event's */
+    uint32_t len;                                /* the loop's length in ticks (a new loop) */
+    int at_pos;                                  /* 1: to where it was heard; 0: from t0 */
+    uint8_t part[128], lay[128];
+} CapCtx;
+
+static void cap_emit(const CapEv *e, void *p)
+{
+    CapCtx *c = (CapCtx *)p;
+    uint32_t tick;
+    LEv *d;
+    if (c->mode == 0) {
+        if (e->on && !c->count++)
+            c->t0 = e->t;
+        c->tn = e->t;
+        return;
+    }
+    tick = c->at_pos ? e->pos : e->t - c->t0;
+    if (tick >= c->len)                          /* (a note-off on the loop's very end: just inside it) */
+        tick = c->len - 1u;
+    if (e->on) {
+        c->part[e->note] = e->part;
+        c->lay[e->note] = (uint8_t)(layers() ? layer_take_part(e->part) : 0);
+    }
+    d = lev_insert((uint16_t)tick);
+    if (!d)
+        return;
+    d->tick = (uint16_t)tick;
+    d->note = e->note;
+    d->on = (uint8_t)(e->on ? 1 : 0);            /* (heard from its next time round) */
+    d->part = c->part[e->note];
+    d->lay = c->lay[e->note];
+    d->vel = e->vel;
+    d->rsv = 0;
+}
+
+enum { CAP_OK = 1, CAP_NOTHING, CAP_FULL, CAP_NOT_NOW, CAP_STOPPED };
+
+static int capture(void)
+{
+    static CapCtx c;
+    uint32_t now = cap_ticks, from, bt = (uint32_t)seq_bar_ticks(), bars;
+    int fresh = loop_state == LOOP_EMPTY;
+    if (st.seq[0] == SEQ_STEP || (!fresh && loop_state != LOOP_PLAY && loop_state != LOOP_IDLE))
+        return CAP_NOT_NOW;
+    if (loop_state == LOOP_IDLE)                 /* (a loop there but stopped: where would it go?) */
+        return CAP_STOPPED;
+    if (fresh) {
+        if (!cap_phrase(&cap, 2u * bt, cap_after, &from))
+            return CAP_NOTHING;
+        if (now - from > 128u * bt)              /* (longer than a loop can be: its last 128 bars) */
+            from = now - 128u * bt;
+    } else
+        from = now > (uint32_t)loop_len ? now - (uint32_t)loop_len : 0u;
+    if (from < cap_after)
+        from = cap_after;
+    c.mode = 0;
+    c.count = 0;
+    cap_take(&cap, from, now, (int)loop_pos, !fresh, cap_emit, &c);
+    if (!c.count)
+        return CAP_NOTHING;
+    if (nlev + nopen + 2 * c.count > NLEV) {
+        loop_full++;
+        return CAP_FULL;
+    }
+    if (fresh) {
+        for (bars = 1; bars < 128u && bars * bt < c.tn - c.t0; bars <<= 1)
+            ;
+        nlev = 0;
+        rec_forget();
+        c.len = bars * bt;
+        c.at_pos = 0;
+    } else {
+        c.len = (uint32_t)loop_len;
+        c.at_pos = 1;
+    }
+    c.mode = 1;
+    cap_take(&cap, from, now, (int)loop_pos, !fresh, cap_emit, &c);
+    layers_close();                              /* (each layer keeps its instrument's settings as they are now) */
+    cap_after = now + 1u;
+    if (fresh) {
+        loop_len = (f32)c.len;
+        loop_pos = 0.0f;
+        click_at = -1;
+        arp_acc = 1e9f;
+        song_cur = 0;
+        loop_state = LOOP_PLAY;
+    }
+    loop_gen++;
+    return CAP_OK;
+}
+
+static void cap_tick(f32 dticks)
+{
+    uint32_t whole;
+    cap_frac += dticks;
+    whole = (uint32_t)cap_frac;
+    cap_ticks += whole;
+    cap_frac -= (f32)whole;
+}
+
+uint32_t eng_capture(int *res)
+{
+    if (res)
+        *res = cap_res;
+    return cap_gen;
 }
 
 /* ---- step sequencer -------------------------------------------------------------------------
@@ -1267,8 +1403,12 @@ static void eff_note(int note, int on, int vel, int from_midi)
         loop_state = LOOP_REC;
         arp_acc = 1e9f;
     }
-    if ((loop_state == LOOP_REC || loop_state == LOOP_DUB) && !arp_recorded())
-        loop_record(note, on, vel);
+    if (!arp_recorded()) {
+        if (loop_state == LOOP_REC || loop_state == LOOP_DUB)
+            loop_record(note, on, vel);
+        else
+            cap_live(note, on, vel);
+    }
     route(note, on, vel, from_midi);
 }
 
@@ -1403,6 +1543,7 @@ static void handle(uint32_t e)
     case EV_CUE: cue_start(a); break;
     case EV_SUSTAIN: sustain(a & 1); break;
     case EV_CLEAR_LAY: clear_layer(a); break;
+    case EV_CAPTURE: cap_res = capture(); cap_gen++; break;
     case EV_UNLATCH: unlatch(); phys_down = 0; break;
     case EV_INST:
         if (a < NINST && a != cur_i) {
@@ -1937,6 +2078,7 @@ static void block(f32 *L, f32 *R)
         free_tick(dticks);
         arp_tick(ip, dticks);
     }
+    cap_tick(dticks);
 
     kg = st.keys[2] ? onepole_k(0.004f * exp2fx((f32)st.keys[2] * 0.08f), SR / (f32)CTRL) : 1.0f;
     lay_hush_set();

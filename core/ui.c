@@ -119,7 +119,7 @@ static f32 knob_touch[4] = {9.0f, 9.0f, 9.0f, 9.0f};
 static int active_col = 0;
 static f32 col_v[4], col_vv[4];                  /* the gauges, eased */
 static char toast_s[24];
-static uint32_t loop_full_was;
+static uint32_t loop_full_was, capture_was;
 static f32 toast_t = 9.0f;
 static f32 vol_t = 9.0f;                         /* seconds since MASTER last moved */
 static int vol_seen = -1;
@@ -1467,6 +1467,16 @@ void ui_frame(uint32_t now_ms)
     if (eng_loop_full() != loop_full_was) {          /* the loop has no room for another note: say so, every */
         loop_full_was = eng_loop_full();             /* time one is turned away, rather than lose it quietly */
         toast("LOOP FULL", 0, 0, 0, -1);
+    }
+    {
+        int res;
+        uint32_t g = eng_capture(&res);
+        if (g != capture_was) {                  /* (LOOP FULL says itself, above) */
+            static const char *const said[6] = {"", "CAPTURED", "NOTHING PLAYED", "", "CAPTURE: NOT NOW", "PLAY THE LOOP"};
+            capture_was = g;
+            if (res >= 1 && res <= 5 && said[res][0])
+                toast(said[res], 0, 0, 0, -1);
+        }
     }
     for (i = 0; i < 4; i++) {
         if (vis.fresh) {
