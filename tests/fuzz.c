@@ -224,6 +224,8 @@ static void poke(int with_sound)
             (void)h1_screen();
             (void)h1_state_asked();
         }
+        if (below(3) == 0)                                   /* Capture (fm1-lab #1): whatever state the loop is in */
+            h1_capture();
         /* (the MIDI extras in: bend, the wheel, the pedal, on any channel) */
         if (below(3) == 0) {
             static const uint8_t ST[] = {0xE0, 0xE5, 0xB0, 0xB3, 0xBF};

@@ -2500,6 +2500,7 @@ SMALL void eng_init(uint32_t sample_rate)
     }
     for (i = 0; i < 128; i++)
         rec_part[i] = rec_lay[i] = 0;
+    cap_clear(&cap);                             /* (what was played before a start or a state load is not taken) */
     for (i = 0; i < NLAYER; i++)                 /* (no take is going on) */
         if (st.layer[i].open) {
             layer_snap(&st.layer[i]);
