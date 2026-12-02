@@ -8,7 +8,7 @@
 #pragma once
 #include <stdint.h>
 
-#define CAP_N 512                                /* events kept: 256 notes, 6 KB */
+#define CAP_N 256                                /* events kept: 128 notes, 3 KB (the FM-1 has little RAM to spare) */
 #define CAP_NOPOS 0xFFFFu
 
 typedef struct CapEv {

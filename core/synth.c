@@ -1024,7 +1024,7 @@ static void take_close(void)                     /* a short take, its length up:
 /* With LAYERS a take is played back note for note, past the arpeggiator, so what goes into it is what
  * the arpeggiator played, not the keys that were held. */
 static int arp_recorded(void) { return layers() && st.ip[cur_i].arp[0] != 0; }
-static void cap_live(int note, int on, int vel);
+static APART void cap_live(int note, int on, int vel);
 static void arp_take(int note, int on, int vel)
 {
     if (!arp_recorded() || st.seq[0] == SEQ_STEP)
@@ -1055,7 +1055,7 @@ static f32 cap_frac;
 static volatile uint32_t cap_gen;                /* moves with each capture asked for; cap_res says how it went */
 static volatile int cap_res;
 
-static void cap_live(int note, int on, int vel)
+static APART void cap_live(int note, int on, int vel)   /* (apart: kept out of the note paths built for speed) */
 {
     if (st.seq[0] == SEQ_STEP || loop_state == LOOP_REC || loop_state == LOOP_DUB)
         return;
@@ -1071,7 +1071,7 @@ typedef struct CapCtx {
     uint8_t part[128], lay[128];
 } CapCtx;
 
-static void cap_emit(const CapEv *e, void *p)
+static APART void cap_emit(const CapEv *e, void *p)
 {
     CapCtx *c = (CapCtx *)p;
     uint32_t tick;
@@ -1103,7 +1103,7 @@ static void cap_emit(const CapEv *e, void *p)
 
 enum { CAP_OK = 1, CAP_NOTHING, CAP_FULL, CAP_NOT_NOW, CAP_STOPPED };
 
-static int capture(void)
+static APART int capture(void)
 {
     static CapCtx c;
     uint32_t now = cap_ticks, from, bt = (uint32_t)seq_bar_ticks(), bars;
